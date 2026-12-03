@@ -2,6 +2,8 @@
 
 一个面向图文信息流的 React + TypeScript 组件。笔记封面的宽高比各不相同，标题也可能占一行或两行。组件把每张卡片放入当前最短列，按真实内容高度校正后续位置，并在滚动时只挂载与视口相交的卡片。
 
+![桌面端四列瀑布流效果：不同高度的封面下方展示笔记标题、作者和点赞数](docs/images/waterfall-preview.png)
+
 首页使用 57 条本地笔记数据，封面以色块表示原图比例，展示标题、作者和点赞数。示例按每页 15 条、1 秒延迟模拟请求。将组件的 `request` 和 `renderItem` 替换为自己的实现即可接入其他数据源和卡片。
 
 ## 运行
@@ -51,5 +53,3 @@ npm run test:e2e
 一次 1280 × 720 视口的实测中，滚动遍历全部 57 条笔记后，列表底部挂载了 7 个卡片 `article` 节点，回到顶部后挂载了 10 个。这个数量随视口和卡片高度变化。可以在开发者工具中用 `document.querySelectorAll(".fs-virtual-waterfall-item article").length` 复核。
 
 [算法回归测试](tests/layout.test.mjs) · [浏览器端到端测试](tests/browser/feed.spec.mjs)
-
-
