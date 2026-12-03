@@ -52,9 +52,4 @@ npm run test:e2e
 
 [算法回归测试](tests/layout.test.mjs) · [浏览器端到端测试](tests/browser/feed.spec.mjs)
 
-## 简历表述参考
 
-**响应式虚拟瀑布流组件 · React / TypeScript / ResizeObserver**
-
-- 实现支持动态卡片高度的多列虚拟列表，结合最短列排布、整卡尺寸观测与按列二分查询，仅挂载视口内的卡片，支持窗口缩放和移动端双列展示。
-- 实现滚动分页、请求去重与失败重试，用 10,000 条合成数据校验可见范围算法，并通过 Playwright 验证真实浏览器中的响应式排布和卡片卸载、重新挂载行为。
