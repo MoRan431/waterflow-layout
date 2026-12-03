@@ -1,7 +1,8 @@
-import { VirtualWaterfallTest } from "./components/FsVirtualWaterfall/example";
+import { WaterfallDemo } from "./components/FsVirtualWaterfall/example";
+import "./App.scss";
 
 function App() {
-  return <VirtualWaterfallTest />;
+  return <WaterfallDemo />;
 }
 
 export default App;

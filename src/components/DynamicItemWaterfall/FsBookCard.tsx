@@ -1,10 +1,10 @@
-import React from "react";
-import "./styles/FsBookCard.scss";
+import "./FsBookCard.scss";
 
 export interface ICardDetail {
   bgColor: string;
   title: string;
   author: string;
+  likeCount?: string;
   imageHeight: number;
   [key: string]: unknown;
 }
@@ -13,18 +13,17 @@ interface FsBookCardProps {
   detail: ICardDetail;
 }
 
-const FsBookCard: React.FC<FsBookCardProps> = ({ detail }) => {
+export default function FsBookCard({ detail }: FsBookCardProps) {
   return (
-    <div className="fs-book-card-container">
+    <article className="fs-book-card-container">
       <div
         className="fs-book-card-image"
         style={{
           height: `${detail.imageHeight}px`,
           backgroundColor: detail.bgColor,
         }}
-      >
-        {/* <img src={detail.url} alt="" /> */}
-      </div>
+        aria-hidden="true"
+      />
 
       <div className="fs-book-card-footer">
         <div className="title">{detail.title}</div>
@@ -35,15 +34,12 @@ const FsBookCard: React.FC<FsBookCardProps> = ({ detail }) => {
               className="avatar"
               style={{ backgroundColor: detail.bgColor }}
             />
-            {/* <img src={detail.avatar} className="avatar" alt="" /> */}
             <span className="name">{detail.author}</span>
           </div>
 
-          <div className="like">100</div>
+          <span className="like" title="点赞数">{detail.likeCount ?? "—"}</span>
         </div>
       </div>
-    </div>
+    </article>
   );
-};
-
-export default FsBookCard;
+}

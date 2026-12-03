@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/refs */
 import { useEffect, useRef, useState } from "react";
 import "./styles/index.scss";
 import type { ICardItem, ICardPos, IWaterFallProps } from "../../type";

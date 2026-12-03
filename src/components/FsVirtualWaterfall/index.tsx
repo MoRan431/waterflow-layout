@@ -1,226 +1,184 @@
-/* eslint-disable react-hooks/refs */
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
+  type ReactNode,
 } from "react";
-import type {
-  ICardItem,
-  IColumnQueue,
-  IRenderItem,
-  IVirtualWaterFallProps,
-} from "./type";
 import rafThrottle from "raf-throttle";
+import { layoutCards, visibleCardsInRange, type CardSize } from "./layout";
+import type { ICardItem, IVirtualWaterFallProps } from "./type";
+import "./styles/index.scss";
 
-interface IItemRect {
+type CardId = ICardItem["id"];
+
+interface WaterfallItemProps {
+  id: CardId;
+  x: number;
+  y: number;
   width: number;
-  height: number;
+  onMeasure: (id: CardId, size: CardSize) => void;
+  children: ReactNode;
 }
 
-export const FsVirtualWaterfall = ({
-  column,
-  pageSize,
-  request,
-  gap,
-}: IVirtualWaterFallProps) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+function WaterfallItem({
+  id, x, y, width, onMeasure, children,
+}: WaterfallItemProps) {
+  const ref = useRef<HTMLDivElement>(null);
 
-  const [scrollState, setScrollState] = useState({
-    viewWidth: 0,
-    viewHeight: 0,
-    start: 0,
-    measured: false,
-  });
-
-  const end = scrollState.viewHeight + scrollState.start;
-
-  const [{ isFinish, loading, currentPage }, setDataState] = useState({
-    loading: false, // 发送请求 loading 状态
-    isFinish: false, // 请求数据是否已经结束（返回空数据）
-    currentPage: 1, // 当前页数
-    list: [] as ICardItem[], // 数据源
-  });
-
-  const [queueState, setQueueState] = useState({
-    queue: Array(column)
-      .fill(0)
-      .map<IColumnQueue>(() => ({ list: [], height: 0 })), // 存储所有卡片的二维数组
-    len: 0, // 存储当前视图上展示的所有卡片数量
-  });
-
-  const cardList = queueState.queue.reduce<IRenderItem[]>(
-    (pre, { list }) => pre.concat(list),
-    [],
-  );
-
-  const renderList = cardList.filter(
-    (i) => i.h + i.y > scrollState.start && i.y < end,
-  );
-
-  const listStyle = useMemo(() => {
-    console.log("queueState.queue", queueState.queue);
-    const { max } = calc(queueState.queue.map(({ height }) => height));
-    return { height: `${max}px` } as CSSProperties;
-  }, [queueState.queue]);
-
-  console.log(listStyle);
-
-  const handleScroll = rafThrottle(() => {
-    const { scrollTop, clientHeight } = containerRef.current!;
-    setScrollState((prev) => ({
-      ...prev,
-      start: scrollTop,
-    }));
-    const { min } = calc(queueState.queue.map(({ height }) => height));
-    if (scrollTop + clientHeight >= min) {
-      if (!loading) {
-        loadDataList();
-      }
-    }
-  });
-
-  const generatorItem = (
-    itemSizeInfo: Map<string | number, IItemRect>,
-    item: ICardItem,
-    before: IRenderItem | null,
-    index: number, //第index列
-  ): IRenderItem => {
-    const rect = itemSizeInfo.get(item.id);
-    const width = rect!.width;
-    const height = rect!.height;
-    let y = 0;
-    if (before) y = before.y + before.h + gap;
-
-    return {
-      item,
-      y,
-      h: height,
-      style: {
-        width: `${width}px`,
-        height: `${height}px`,
-        transform: `translate(${index === 0 ? 0 : (width + gap) * index}px, ${y}px)`,
-      },
-    };
-  };
-
-  const loadDataList = () => {
-    if (isFinish || loading) return;
-
-    setDataState((prev) => ({
-      ...prev,
-      loading: true,
-    }));
-    request(currentPage, pageSize).then((curList) => {
-      if (!curList.length) {
-        setDataState((prev) => ({
-          ...prev,
-          isFinish: true,
-          loading: false,
-        }));
-        return 0;
-      }
-      const itemSizeInfo = curList.reduce<Map<ICardItem["id"], IItemRect>>(
-        (pre, current) => {
-          const itemWidth = Math.floor(
-            (scrollState.viewWidth - (column - 1) * gap) / column,
-          );
-          pre.set(current.id, {
-            width: itemWidth,
-            height: Math.floor((itemWidth * current.height) / current.width),
-          });
-          return pre;
-        },
-        new Map(),
-      );
-
-      const newQueueState = { ...queueState };
-      for (let i = 0; i < curList.length; i++) {
-        const { minIndex } = calc(
-          newQueueState.queue.map(({ height }) => height),
-        );
-        const currentColumn = newQueueState.queue[minIndex];
-        const before =
-          currentColumn.list[currentColumn.list.length - 1] || null;
-
-        const dataItem = curList[i];
-        const item = generatorItem(itemSizeInfo, dataItem, before, minIndex);
-        currentColumn.list.push(item);
-        currentColumn.height = item.y;
-      }
-      newQueueState.len += curList.length;
-      // 更新状态
-      setDataState((prev) => ({
-        ...prev,
-        currentPage: prev.currentPage + 1,
-        list: [...prev.list, ...curList],
-        loading: false,
-      }));
-      setQueueState(newQueueState);
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    // 用排版时分配的列宽标记测量结果，避免浏览器缩放的小数误差使缓存失效。
+    onMeasure(id, { width, height: element.offsetHeight });
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight;
+      onMeasure(id, { width, height });
     });
-  };
+    observer.observe(element, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [id, width, onMeasure]);
 
-  useEffect(() => {
-    // 首先测量尺寸
-    setScrollState({
-      viewWidth: containerRef.current!.clientWidth,
-      viewHeight: containerRef.current!.clientHeight,
-      start: containerRef.current!.scrollTop,
-      measured: true,
+  return (
+    <div
+      ref={ref}
+      className="fs-virtual-waterfall-item"
+      style={{ width, transform: `translate(${x}px, ${y}px)` }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function FsVirtualWaterfall<T extends ICardItem>({
+  column, pageSize, request, gap, renderItem,
+}: IVirtualWaterFallProps<T>) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0, top: 0 });
+  const [feed, setFeed] = useState({
+    items: [] as T[],
+    page: 1,
+    finished: false,
+    failed: false,
+  });
+  const pendingRequest = useRef<AbortController | null>(null);
+  const [sizes, setSizes] = useState(() => new Map<CardId, CardSize>());
+
+  useLayoutEffect(() => {
+    const container = containerRef.current!;
+    const readViewport = () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const top = container.scrollTop;
+      setViewport((prev) =>
+        prev.width === width && prev.height === height && prev.top === top
+          ? prev
+          : { width, height, top },
+      );
+    };
+
+    const observer = new ResizeObserver(readViewport);
+    observer.observe(container);
+    const onScroll = rafThrottle(readViewport);
+    container.addEventListener("scroll", onScroll, { passive: true });
+    readViewport();
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("scroll", onScroll);
+      onScroll.cancel();
+    };
+  }, []);
+
+  const onMeasure = useCallback((id: CardId, size: CardSize) => {
+    setSizes((prev) => {
+      const last = prev.get(id);
+      if (last?.width === size.width && last.height === size.height) return prev;
+      return new Map(prev).set(id, size);
     });
   }, []);
 
+  const columnCount = typeof column === "function" ? column(viewport.width) : column;
+  const columns = Math.max(1, Math.floor(columnCount));
+  const cardWidth = Math.max(
+    0,
+    (viewport.width - (columns - 1) * gap) / columns,
+  );
+  const layout = useMemo(
+    () => layoutCards(feed.items, cardWidth, columns, gap, sizes),
+    [feed.items, cardWidth, columns, gap, sizes],
+  );
+
+  const viewBottom = viewport.top + viewport.height;
+  const needsPage = cardWidth > 0 && viewport.height > 0 && viewBottom >= layout.shortest;
+  const { page, finished, failed } = feed;
+
+  useEffect(() => () => {
+    pendingRequest.current?.abort();
+    pendingRequest.current = null;
+  }, []);
+
   useEffect(() => {
-    if (scrollState.measured) {
-      loadDataList();
+    if (!needsPage || finished || failed || pendingRequest.current) return;
+    const controller = new AbortController();
+    pendingRequest.current = controller;
+    async function loadPage() {
+      try {
+        const items = await request(page, pageSize, controller.signal);
+        if (controller.signal.aborted) return;
+        setFeed((prev) =>
+          items.length
+            ? { ...prev, items: [...prev.items, ...items], page: page + 1 }
+            : { ...prev, finished: true },
+        );
+      } catch {
+        if (!controller.signal.aborted) {
+          setFeed((prev) => ({ ...prev, failed: true }));
+        }
+      } finally {
+        if (pendingRequest.current === controller) pendingRequest.current = null;
+      }
     }
-  }, [scrollState.measured]);
+    void loadPage();
+  }, [needsPage, finished, failed, page, pageSize, request]);
+
+  const visibleCards = visibleCardsInRange(layout.byColumn, viewport.top, viewBottom);
 
   return (
     <div
       className="fs-virtual-waterfall-container"
       ref={containerRef}
-      onScroll={handleScroll}
+      tabIndex={0}
+      role="region"
+      aria-label="瀑布流"
     >
-      <div className="fs-virtual-waterfall-list" style={listStyle}>
-        {renderList.map(({ item, style }) => {
-          return (
-            <div
-              key={item.id}
-              className="fs-virtual-waterfall-item"
-              style={style}
-            >
+      <div className="fs-virtual-waterfall-list" style={{ height: layout.height }}>
+        {cardWidth > 0 && visibleCards.map(({ item, x, y, imageHeight }) => (
+          <WaterfallItem
+            key={item.id}
+            id={item.id}
+            x={x}
+            y={y}
+            width={cardWidth}
+            onMeasure={onMeasure}
+          >
+            {renderItem ? renderItem(item, imageHeight) : (
               <div
                 className="test-item"
-                style={{ backgroundColor: item.bgColor }}
-              ></div>
-            </div>
-          );
-        })}
+                style={{ height: imageHeight, backgroundColor: item.bgColor }}
+              />
+            )}
+          </WaterfallItem>
+        ))}
       </div>
+      {failed && (
+        <div className="fs-virtual-waterfall-error">
+          <span role="status">本页加载失败。</span>
+          <button type="button" onClick={() => setFeed((prev) => ({ ...prev, failed: false }))}>
+            重新加载
+          </button>
+        </div>
+      )}
     </div>
   );
-};
-
-const calc = (arr: number[]) => {
-  let minIndex = 0,
-    min = Infinity,
-    max = -Infinity;
-
-  arr.forEach((item, index) => {
-    if (item < min) {
-      min = item;
-      minIndex = index;
-    }
-    if (item > max) {
-      max = item;
-    }
-  });
-
-  return {
-    minIndex,
-    min,
-    max,
-  };
-};
+}
